@@ -12,13 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    # Must match the "Environment name" of the PyPI trusted publisher.
-    environment: pypi
-    permissions:
-      id-token: write   # PyPI trusted publishing (OIDC); no stored tokens
-      contents: read
     steps:
       - uses: actions/checkout@v7
       # Fail fast if the tag was pushed without committing the version bump.
@@ -37,5 +32,30 @@ jobs:
           enable-cache: false
       - name: Build sdist and wheel
         run: uv build
+      - name: Upload the distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # Kept apart from the build on purpose: this is the only job that can get a
+  # PyPI token, so it runs no build tool and installs no packages. It only
+  # downloads what the build job made and uploads it.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Must match the "Environment name" of the PyPI trusted publisher.
+    environment: pypi
+    permissions:
+      id-token: write   # PyPI trusted publishing (OIDC); no stored tokens
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # Trusted publishing: trades the OIDC token for a short-lived PyPI token.
+      # The action also generates and uploads the attestations.
       - name: Publish to PyPI
-        run: uv publish --trusted-publishing always
+        uses: pypa/gh-action-pypi-publish@release/v1
